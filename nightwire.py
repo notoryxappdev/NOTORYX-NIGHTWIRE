@@ -15,16 +15,32 @@ PREFIX = "[TG] "
 
 
 def load_routes(path):
-    routes = json.loads(Path(path).read_text(encoding="utf-8"))["routes"]
+    try:
+        config = json.loads(Path(path).read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise ValueError(f"Invalid JSON at line {error.lineno}, column {error.colno}") from error
+    except UnicodeDecodeError as error:
+        raise ValueError("Configuration must be UTF-8") from error
+    if not isinstance(config, dict) or set(config) != {"routes"}:
+        raise ValueError("Configuration must contain only a routes field")
+    routes = config["routes"]
     if not isinstance(routes, list) or not routes:
         raise ValueError("Configure at least one route")
     ports, destinations = set(), set()
-    for route in routes:
+    required = {"serial", "profile", "channel", "chat", "writers", "max_bytes"}
+    for index, route in enumerate(routes, start=1):
+        if not isinstance(route, dict):
+            raise ValueError(f"Route {index} must be an object")
+        missing = required.difference(route)
+        if missing:
+            raise ValueError(f"Route {index} is missing: {', '.join(sorted(missing))}")
+        if set(route).difference(required | {"topic"}):
+            raise ValueError(f"Route {index} has an unrecognized field")
         port, profile = route["serial"], route["profile"]
         channel, chat = route["channel"], route["chat"]
         topic, users = route.get("topic"), route["writers"]
         limit = route["max_bytes"]
-        if profile not in ("core", "connect") or not isinstance(port, str) or not port:
+        if profile not in ("core", "connect") or not isinstance(port, str) or not port.strip() or "\x00" in port:
             raise ValueError("Select core or connect and specify a USB serial device")
         if type(channel) is not int or channel < 0 or type(chat) is not int or chat >= 0:
             raise ValueError("Channel must be a nonnegative index and chat a negative group ID")
@@ -250,9 +266,15 @@ def main():
         if args.command == "check":
             print(f"Configuration valid: {len(routes)} route(s)")
             return
-        asyncio.run(run(routes, os.environ.get("NIGHTWIRE_BOT_TOKEN", "")))
-    except (KeyError, TypeError, ValueError, OSError) as error:
-        parser.exit(1, f"Configuration or connection error ({type(error).__name__})\n")
+    except ValueError as error:
+        parser.exit(1, f"Configuration error: {error}\n")
+    except OSError as error:
+        parser.exit(1, f"Configuration read failed ({type(error).__name__})\n")
+    token = os.environ.get("NIGHTWIRE_BOT_TOKEN", "")
+    if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
+        parser.exit(1, "Set NIGHTWIRE_BOT_TOKEN to a Telegram bot token\n")
+    try:
+        asyncio.run(run(routes, token))
     except KeyboardInterrupt:
         return
     except Exception as error:
