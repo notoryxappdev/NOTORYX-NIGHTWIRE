@@ -1,0 +1,22 @@
+{
+  "routes": [
+    {
+      "profile": "core",
+      "serial": "/dev/ttyUSB0",
+      "channel": 1,
+      "chat": -1001234567890,
+      "topic": 12,
+      "writers": [123456789],
+      "max_bytes": 100
+    },
+    {
+      "profile": "connect",
+      "serial": "/dev/ttyACM0",
+      "channel": 1,
+      "chat": -1001234567890,
+      "topic": 14,
+      "writers": [123456789],
+      "max_bytes": 100
+    }
+  ]
+}
