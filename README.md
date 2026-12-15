@@ -6,7 +6,7 @@ Standalone Python 3.11+ prototype for relaying text between Telegram groups and 
 
 ## Setup
 
-1. Use a dedicated Telegram bot. Add it to the destination group and configure it to receive ordinary group messages. Run one NIGHTWIRE instance per bot. Startup removes any bot webhook and discards queued Telegram updates.
+1. Use a dedicated Telegram bot. Add it to the destination group and configure it to receive ordinary group messages. Run one NIGHTWIRE instance per bot. Startup checks for an active webhook and exits if one is configured. During polling, messages dated before the startup second are acknowledged without forwarding them to the radio. Keep the host clock synchronized.
 2. Configure a dedicated USB radio and channel for each route. Core uses a MeshCore companion. Connect uses a Meshtastic radio with its host API enabled. Only choose channels you intend to expose to the specified group. Everyone with access to the Telegram destination can read forwarded text.
 3. Copy `routes.example.json` to `routes.json`. Replace the sample serial paths, channel indices, group and topic IDs, and authorized Telegram user IDs. Omit `topic` for a regular group. Remove either route for a single-radio setup. Set `writers` to an empty list for radio-to-Telegram only.
 4. Install the SDK or SDKs you need in a virtual environment. Set `NIGHTWIRE_BOT_TOKEN` in the service environment.
