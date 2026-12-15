@@ -34,11 +34,12 @@ jobs:
           python-version: "3.11"
       - name: Package and verify the test build
         run: |
-          python -m zipfile -c NOTORYX-NIGHTWIRE-test.zip nightwire.py routes.example.json README.md deploy docs
+          python -m zipfile -c NOTORYX-NIGHTWIRE-test.zip nightwire.py preflight.py simulate.py routes.example.json README.md deploy docs
           python -m zipfile -t NOTORYX-NIGHTWIRE-test.zip
           python -m zipfile -e NOTORYX-NIGHTWIRE-test.zip smoke-test
           cd smoke-test
           python nightwire.py check routes.example.json
+          python simulate.py
       - uses: actions/upload-artifact@v4
         with:
           name: NOTORYX-NIGHTWIRE-test-${{ github.run_id }}

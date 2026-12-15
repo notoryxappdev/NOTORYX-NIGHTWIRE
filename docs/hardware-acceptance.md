@@ -2,6 +2,8 @@
 
 Use a dedicated Telegram bot and test group, a USB radio connected to NIGHTWIRE, and a second radio to observe actual over-the-air traffic. Test Core with a MeshCore companion and Connect with a Meshtastic radio. For each run, record host OS, radio models, firmware versions, SDK versions, and Git commit. Start with one route and then repeat with both routes configured.
 
+Run `python preflight.py routes.json` from the Linux bridge host with the dedicated bot token set in its environment. Preflight checks serial-device permissions, webhook status, group access, and whether destinations configured with a topic are forum groups. The round trip below verifies the exact topic, bot message reception, radio binding, and RF delivery.
+
 | Check | How to run it | Pass condition |
 | --- | --- | --- |
 | Radio → Telegram | Send a unique marker from the second radio on the configured channel. | Exactly one copy appears in the assigned Telegram destination. |
