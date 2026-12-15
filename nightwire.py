@@ -186,9 +186,7 @@ async def publish(telegram, radio):
         await asyncio.sleep(1)
 
 
-async def poll(telegram, radios):
-    # Discard previously queued updates on startup to avoid replaying old radio sends.
-    await telegram.call("deleteWebhook", drop_pending_updates=True)
+async def poll(telegram, radios, started_at):
     offset = None
     while True:
         query = {"timeout": 20, "allowed_updates": ["message"]}
@@ -202,8 +200,11 @@ async def poll(telegram, radios):
             continue
         for update in updates:
             offset = update["update_id"] + 1
+            message = update.get("message", {})
+            if message.get("date", 0) < started_at:
+                continue
             for radio in radios:
-                body = radio_text(radio.route, update.get("message", {}))
+                body = radio_text(radio.route, message)
                 if body is None:
                     continue
                 try:
@@ -216,6 +217,11 @@ async def poll(telegram, radios):
 
 async def run(routes, token):
     telegram = Telegram(token)
+    started_at = int(time.time())
+    webhook = await telegram.call("getWebhookInfo")
+    if webhook.get("url"):
+        LOG.error("This bot has an active webhook. Use a dedicated bot for NIGHTWIRE.")
+        raise RuntimeError("Telegram bot has an active webhook")
     radios = [Radio(route) for route in routes]
     try:
         for radio in radios:
@@ -224,7 +230,7 @@ async def run(routes, token):
         async with asyncio.TaskGroup() as group:
             for radio in radios:
                 group.create_task(publish(telegram, radio))
-            group.create_task(poll(telegram, radios))
+            group.create_task(poll(telegram, radios, started_at))
     finally:
         for radio in radios:
             try:

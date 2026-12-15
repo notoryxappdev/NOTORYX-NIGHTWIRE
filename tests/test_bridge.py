@@ -61,3 +61,37 @@ class PublishingTests(unittest.IsolatedAsyncioTestCase):
         finally:
             publisher.cancel()
             await asyncio.gather(publisher, return_exceptions=True)
+
+class StartupTests(unittest.IsolatedAsyncioTestCase):
+    async def test_active_webhook_stops_before_opening_radios(self):
+        from unittest.mock import patch
+
+        telegram = AsyncMock()
+        telegram.call.return_value = {"url": "https://example.com/hook"}
+        with patch.object(nightwire, "Telegram", return_value=telegram):
+            with patch.object(nightwire, "Radio") as radio:
+                with self.assertLogs("nightwire", level="ERROR"):
+                    with self.assertRaisesRegex(RuntimeError, "active webhook"):
+                        await nightwire.run([{}], "unused")
+        radio.assert_not_called()
+        telegram.call.assert_awaited_once_with("getWebhookInfo")
+
+    async def test_poll_acknowledges_old_updates_and_forwards_current_text(self):
+        from unittest.mock import patch
+
+        radio = AsyncMock()
+        radio.route = {"profile": "core", "chat": -100123, "writers": [42], "max_bytes": 100}
+        message = {"chat": {"id": -100123}, "from": {"id": 42}, "text": "hello"}
+        telegram = AsyncMock()
+        telegram.call.side_effect = [
+            [{"update_id": 8, "message": message | {"date": 99}},
+             {"update_id": 9, "message": message | {"date": 100}}],
+            asyncio.CancelledError(),
+        ]
+        with patch.object(nightwire.asyncio, "sleep", new_callable=AsyncMock):
+            with self.assertRaises(asyncio.CancelledError):
+                await nightwire.poll(telegram, [radio], started_at=100)
+        radio.send.assert_awaited_once_with("[TG] hello")
+        telegram.call.assert_awaited_with(
+            "getUpdates", timeout=20, allowed_updates=["message"], offset=10,
+        )
