@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import time
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 LOG = logging.getLogger("nightwire")
@@ -75,6 +76,12 @@ def radio_text(route, message):
     return payload
 
 
+class TelegramRateLimit(RuntimeError):
+    def __init__(self, seconds):
+        super().__init__("Telegram rate limit")
+        self.seconds = seconds
+
+
 class Telegram:
     def __init__(self, token):
         if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
@@ -88,13 +95,35 @@ class Telegram:
                 data=json.dumps(payload).encode("utf-8"),
                 headers={"Content-Type": "application/json"},
             )
-            with urlopen(request, timeout=30) as response:
-                result = json.load(response)
+            try:
+                with urlopen(request, timeout=30) as response:
+                    result = json.load(response)
+            except HTTPError as error:
+                if error.code != 429:
+                    raise
+                with error:
+                    try:
+                        result = json.load(error)
+                    except (ValueError, UnicodeError):
+                        result = {}
+                seconds = result.get("parameters", {}).get("retry_after", 5)
+                if type(seconds) is not int or seconds < 1:
+                    seconds = 5
+                raise TelegramRateLimit(seconds) from None
             if not result.get("ok"):
                 raise RuntimeError("Telegram rejected the request")
             return result["result"]
 
-        return await asyncio.to_thread(send)
+        try:
+            return await asyncio.to_thread(send)
+        except TelegramRateLimit as limit:
+            LOG.warning("Telegram rate limited %s; waiting %s seconds", method, limit.seconds)
+            await asyncio.sleep(limit.seconds)
+        try:
+            return await asyncio.to_thread(send)
+        except TelegramRateLimit as limit:
+            await asyncio.sleep(limit.seconds)
+            raise
 
 
 class Radio:
